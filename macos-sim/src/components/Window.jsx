@@ -1,72 +1,56 @@
-import { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { useOS } from '../context/OSContext';
 
-export function Window({ window: win, children }) {
-  const { activeWindowId, bringToFront, closeWindow, minimizeWindow, toggleMaximize, updateWindowPosition, updateWindowSize } = useOS();
+const Window = ({ 
+  window, 
+  isActive, 
+  isFocused, 
+  onClose, 
+  onMinimize, 
+  onMaximize, 
+  onFocus,
+  onPositionChange,
+  onSizeChange,
+  children 
+}) => {
+  const { isDarkMode } = useOS();
   const [isDragging, setIsDragging] = useState(false);
   const [isResizing, setIsResizing] = useState(false);
   const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
-  const [resizeStart, setResizeStart] = useState({ x: 0, y: 0, width: 0, height: 0 });
   const windowRef = useRef(null);
 
-  const isActive = activeWindowId === win.id;
-  const isMinimized = false; // Handled by parent
-
-  useEffect(() => {
-    if (isDragging || isResizing) {
-      document.body.style.cursor = isDragging ? 'grabbing' : 'se-resize';
-    } else {
-      document.body.style.cursor = 'default';
-    }
-    
-    return () => {
-      document.body.style.cursor = 'default';
-    };
-  }, [isDragging, isResizing]);
+  // Don't render if minimized
+  if (window.isMinimized) {
+    return null;
+  }
 
   const handleMouseDown = (e) => {
     if (e.target.closest('.window-controls')) return;
-    bringToFront(win.id);
-  };
-
-  const handleTitleBarMouseDown = (e) => {
-    if (e.button !== 0) return; // Only left click
-    e.preventDefault();
-    bringToFront(win.id);
+    onFocus();
     setIsDragging(true);
     setDragOffset({
-      x: e.clientX - win.position.x,
-      y: e.clientY - win.position.y,
+      x: e.clientX - window.x,
+      y: e.clientY - window.y
     });
   };
 
-  const handleResizeMouseDown = (e) => {
-    e.preventDefault();
+  const handleResizeStart = (e) => {
     e.stopPropagation();
-    bringToFront(win.id);
     setIsResizing(true);
-    setResizeStart({
-      x: e.clientX,
-      y: e.clientY,
-      width: win.size.width,
-      height: win.size.height,
-    });
+    onFocus();
   };
 
   useEffect(() => {
     const handleMouseMove = (e) => {
       if (isDragging) {
         const newX = Math.max(0, e.clientX - dragOffset.x);
-        const newY = Math.max(32, e.clientY - dragOffset.y); // Account for menu bar
-        updateWindowPosition(win.id, { x: newX, y: newY });
+        const newY = Math.max(28, e.clientY - dragOffset.y); // Account for menu bar
+        onPositionChange(newX, newY);
       }
-      
-      if (isResizing) {
-        const deltaX = e.clientX - resizeStart.x;
-        const deltaY = e.clientY - resizeStart.y;
-        const newWidth = Math.max(400, resizeStart.width + deltaX);
-        const newHeight = Math.max(300, resizeStart.height + deltaY);
-        updateWindowSize(win.id, { width: newWidth, height: newHeight });
+      if (isResizing && windowRef.current) {
+        const newWidth = Math.max(400, e.clientX - window.x);
+        const newHeight = Math.max(300, e.clientY - window.y);
+        onSizeChange(newWidth, newHeight);
       }
     };
 
@@ -84,90 +68,90 @@ export function Window({ window: win, children }) {
       document.removeEventListener('mousemove', handleMouseMove);
       document.removeEventListener('mouseup', handleMouseUp);
     };
-  }, [isDragging, isResizing, dragOffset, resizeStart, win.id, updateWindowPosition, updateWindowSize]);
-
-  if (isMinimized) return null;
+  }, [isDragging, isResizing, dragOffset, window.x, window.y, onPositionChange, onSizeChange]);
 
   return (
     <div
       ref={windowRef}
-      className={`absolute window-shadow rounded-lg overflow-hidden transition-opacity duration-200 ${
-        isActive ? 'opacity-100' : 'opacity-95'
-      } ${win.isMaximized ? 'inset-0 rounded-none' : ''}`}
+      className={`absolute rounded-xl shadow-2xl overflow-hidden animate-scale-in
+        ${isFocused ? 'ring-1 ring-black/10 dark:ring-white/10' : ''}
+        ${isDarkMode ? 'bg-gray-900' : 'bg-white'}`}
       style={{
-        left: win.isMaximized ? 0 : win.position.x,
-        top: win.isMaximized ? 32 : win.position.y,
-        width: win.isMaximized ? '100%' : win.size.width,
-        height: win.isMaximized ? 'calc(100% - 32px - 80px)' : win.size.height,
-        zIndex: win.zIndex,
+        left: window.x,
+        top: window.y,
+        width: window.width,
+        height: window.height,
+        zIndex: window.zIndex,
       }}
-      onMouseDown={handleMouseDown}
+      onClick={onFocus}
     >
-      {/* Window background */}
-      <div className={`w-full h-full flex flex-col ${
-        isActive 
-          ? 'bg-white dark:bg-macos-dark' 
-          : 'bg-gray-100 dark:bg-macos-darker'
-      }`}>
-        {/* Title bar */}
-        <div
-          className={`h-10 flex items-center justify-between px-4 cursor-default ${
-            isActive
-              ? 'bg-gray-200 dark:bg-gray-800'
-              : 'bg-gray-100 dark:bg-gray-900'
+      {/* Title Bar */}
+      <div
+        className={`h-10 flex items-center justify-between px-4 cursor-default
+          ${isDarkMode 
+            ? 'bg-gradient-to-b from-gray-800 to-gray-900 border-b border-gray-700' 
+            : 'bg-gradient-to-b from-gray-100 to-gray-200 border-b border-gray-300'
           }`}
-          onMouseDown={handleTitleBarMouseDown}
-        >
-          {/* Window controls */}
-          <div className="window-controls flex items-center space-x-2">
-            <button
-              onClick={() => closeWindow(win.id)}
-              className="w-3 h-3 rounded-full bg-red-500 hover:bg-red-600 flex items-center justify-center group"
-            >
-              <span className="opacity-0 group-hover:opacity-100 text-xs text-black">×</span>
-            </button>
-            <button
-              onClick={() => minimizeWindow(win.id)}
-              className="w-3 h-3 rounded-full bg-yellow-500 hover:bg-yellow-600 flex items-center justify-center group"
-            >
-              <span className="opacity-0 group-hover:opacity-100 text-xs text-black">−</span>
-            </button>
-            <button
-              onClick={() => toggleMaximize(win.id)}
-              className="w-3 h-3 rounded-full bg-green-500 hover:bg-green-600 flex items-center justify-center group"
-            >
-              <span className="opacity-0 group-hover:opacity-100 text-xs text-black">+</span>
-            </button>
-          </div>
-
-          {/* Title */}
-          <div className="flex-1 text-center">
-            <span className={`text-sm font-medium ${isActive ? 'text-gray-700 dark:text-gray-200' : 'text-gray-500'}`}>
-              {win.icon} {win.title}
-            </span>
-          </div>
-
-          {/* Spacer for balance */}
-          <div className="w-16"></div>
-        </div>
-
-        {/* Content */}
-        <div className="flex-1 overflow-auto relative">
-          {children}
-        </div>
-
-        {/* Resize handle */}
-        {!win.isMaximized && (
-          <div
-            className="absolute bottom-0 right-0 w-4 h-4 cursor-se-resize z-10"
-            onMouseDown={handleResizeMouseDown}
+        onMouseDown={handleMouseDown}
+        onDoubleClick={onMaximize}
+      >
+        {/* Traffic Lights */}
+        <div className="window-controls flex items-center gap-2">
+          <button
+            onClick={(e) => { e.stopPropagation(); onClose(); }}
+            className="w-3 h-3 rounded-full bg-red-500 hover:bg-red-600 flex items-center justify-center group transition-colors"
           >
-            <svg className="w-full h-full text-gray-400" viewBox="0 0 16 16">
-              <path d="M14 14L2 14M14 14L14 2M14 14L8 14M14 14L14 8" stroke="currentColor" strokeWidth="1" fill="none"/>
+            <svg className="w-2 h-2 opacity-0 group-hover:opacity-100 text-red-900" fill="currentColor" viewBox="0 0 20 20">
+              <path fillRule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clipRule="evenodd" />
             </svg>
-          </div>
-        )}
+          </button>
+          <button
+            onClick={(e) => { e.stopPropagation(); onMinimize(); }}
+            className="w-3 h-3 rounded-full bg-yellow-500 hover:bg-yellow-600 flex items-center justify-center group transition-colors"
+          >
+            <svg className="w-2 h-2 opacity-0 group-hover:opacity-100 text-yellow-900" fill="currentColor" viewBox="0 0 20 20">
+              <path fillRule="evenodd" d="M5 10a1 1 0 011-1h8a1 1 0 110 2H6a1 1 0 01-1-1z" clipRule="evenodd" />
+            </svg>
+          </button>
+          <button
+            onClick={(e) => { e.stopPropagation(); onMaximize(); }}
+            className="w-3 h-3 rounded-full bg-green-500 hover:bg-green-600 flex items-center justify-center group transition-colors"
+          >
+            <svg className="w-2 h-2 opacity-0 group-hover:opacity-100 text-green-900" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
+            </svg>
+          </button>
+        </div>
+
+        {/* Title */}
+        <div className={`text-sm font-medium ${isDarkMode ? 'text-gray-300' : 'text-gray-700'}`}>
+          {window.title}
+        </div>
+
+        {/* Spacer */}
+        <div className="w-16" />
+      </div>
+
+      {/* Content */}
+      <div 
+        className={`h-[calc(100%-2.5rem)] overflow-auto ${isDarkMode ? 'bg-gray-900 text-white' : 'bg-white text-gray-900'}`}
+      >
+        {children}
+      </div>
+
+      {/* Resize Handle */}
+      <div
+        className="absolute bottom-0 right-0 w-4 h-4 cursor-se-resize z-10"
+        onMouseDown={handleResizeStart}
+      >
+        <svg className="w-full h-full opacity-30" viewBox="0 0 10 10">
+          <path d="M10 0L10 10L0 10" stroke="currentColor" strokeWidth="1" fill="none" />
+          <path d="M10 3L10 10L3 10" stroke="currentColor" strokeWidth="1" fill="none" />
+          <path d="M10 6L10 10L6 10" stroke="currentColor" strokeWidth="1" fill="none" />
+        </svg>
       </div>
     </div>
   );
-}
+};
+
+export default Window;
