@@ -1,168 +1,128 @@
-import { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useOS } from '../context/OSContext';
 
-export function Spotlight() {
-  const { spotlightOpen, spotlightQuery, setSpotlightQuery, toggleSpotlight, openWindow, availableApps } = useOS();
-  const [selectedIndex, setSelectedIndex] = useState(0);
-  const inputRef = useState(null);
+const Spotlight = ({ onClose }) => {
+  const { isDarkMode, launchApp, windows } = useOS();
+  const [query, setQuery] = useState('');
+  const inputRef = useRef(null);
 
-  // Search results
-  const getSearchResults = () => {
-    if (!spotlightQuery.trim()) return [];
-    
-    const query = spotlightQuery.toLowerCase();
-    const results = [];
+  const spotlightItems = [
+    { id: 'finder', label: 'Finder', icon: '📁', type: 'App', action: () => launchApp('finder') },
+    { id: 'textedit', label: 'TextEdit', icon: '📝', type: 'App', action: () => launchApp('textedit') },
+    { id: 'terminal', label: 'Terminal', icon: '💻', type: 'App', action: () => launchApp('terminal') },
+    { id: 'browser', label: 'Browser', icon: '🌐', type: 'App', action: () => launchApp('browser') },
+    { id: 'ai-assistant', label: 'AI Assistant', icon: '🤖', type: 'App', action: () => launchApp('ai-assistant') },
+    { id: 'settings', label: 'Settings', icon: '⚙️', type: 'App', action: () => launchApp('settings') },
+  ];
 
-    // Search apps
-    availableApps.forEach(app => {
-      if (app.name.toLowerCase().includes(query)) {
-        results.push({ type: 'app', ...app });
+  const filteredItems = spotlightItems.filter(item =>
+    item.label.toLowerCase().includes(query.toLowerCase())
+  );
+
+  useEffect(() => {
+    inputRef.current?.focus();
+  }, []);
+
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        onClose();
       }
-    });
-
-    // Search files (simplified)
-    const searchFiles = (folder, path = '') => {
-      if (folder.children) {
-        folder.children.forEach(item => {
-          const itemPath = `${path}/${folder.name}`;
-          if (item.name.toLowerCase().includes(query)) {
-            results.push({ 
-              type: 'file', 
-              name: item.name, 
-              path: itemPath,
-              icon: item.type === 'folder' ? '📁' : '📄'
-            });
-          }
-          if (item.type === 'folder') {
-            searchFiles(item, itemPath);
-          }
-        });
+      if (e.key === 'Enter' && filteredItems.length > 0) {
+        filteredItems[0].action();
+        onClose();
       }
     };
 
-    searchFiles(useOS.getState().fileSystem);
-
-    return results.slice(0, 10);
-  };
-
-  const results = getSearchResults();
-
-  // Keyboard navigation
-  const handleKeyDown = (e) => {
-    if (e.key === 'ArrowDown') {
-      e.preventDefault();
-      setSelectedIndex(prev => Math.min(prev + 1, results.length - 1));
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      setSelectedIndex(prev => Math.max(prev - 1, 0));
-    } else if (e.key === 'Enter' && results[selectedIndex]) {
-      const result = results[selectedIndex];
-      if (result.type === 'app') {
-        openWindow(result.id);
-      }
-      toggleSpotlight();
-    } else if (e.key === 'Escape') {
-      toggleSpotlight();
-    }
-  };
-
-  if (!spotlightOpen) return null;
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [filteredItems, onClose]);
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-start justify-center pt-32">
+    <div 
+      className="fixed inset-0 z-[100] flex items-start justify-center pt-24"
+      onClick={onClose}
+    >
       {/* Backdrop */}
+      <div className="absolute inset-0 bg-black/20 backdrop-blur-sm" />
+      
+      {/* Search Box */}
       <div 
-        className="absolute inset-0 bg-black/30 backdrop-blur-sm"
-        onClick={toggleSpotlight}
-      ></div>
+        className={`relative w-full max-w-xl mx-4 rounded-xl shadow-2xl overflow-hidden animate-scale-in
+          ${isDarkMode ? 'bg-gray-800/95' : 'bg-white/95'}
+          backdrop-blur-xl`}
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Search Input */}
+        <div className="flex items-center gap-3 px-4 py-3 border-b border-gray-200 dark:border-gray-700">
+          <svg className="w-5 h-5 opacity-50" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+          </svg>
+          <input
+            ref={inputRef}
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search apps, files, and more..."
+            className={`flex-1 bg-transparent outline-none text-lg
+              ${isDarkMode ? 'text-white placeholder-gray-500' : 'text-gray-900 placeholder-gray-400'}`}
+          />
+          <kbd className={`px-2 py-1 text-xs rounded ${isDarkMode ? 'bg-gray-700' : 'bg-gray-200'}`}>
+            ⏎
+          </kbd>
+        </div>
 
-      {/* Search box */}
-      <div className="relative w-full max-w-xl mx-4 animate-window-open">
-        <div className="glass rounded-xl shadow-2xl overflow-hidden">
-          {/* Search input */}
-          <div className="flex items-center px-4 py-3 border-b border-gray-300 dark:border-gray-600">
-            <span className="text-2xl mr-3">🔍</span>
-            <input
-              ref={inputRef}
-              type="text"
-              value={spotlightQuery}
-              onChange={(e) => {
-                setSpotlightQuery(e.target.value);
-                setSelectedIndex(0);
-              }}
-              onKeyDown={handleKeyDown}
-              placeholder="Search apps, files, and more..."
-              className="flex-1 bg-transparent text-lg outline-none text-gray-800 dark:text-white placeholder-gray-500"
-              autoFocus
-            />
-            {spotlightQuery && (
-              <button
-                onClick={() => setSpotlightQuery('')}
-                className="ml-2 text-gray-500 hover:text-gray-700 dark:hover:text-gray-300"
-              >
-                ✕
-              </button>
-            )}
-          </div>
-
-          {/* Results */}
-          {results.length > 0 && (
-            <div className="max-h-96 overflow-y-auto py-2">
-              {results.map((result, index) => (
+        {/* Results */}
+        {query && (
+          <div className="max-h-80 overflow-y-auto py-2">
+            {filteredItems.length > 0 ? (
+              filteredItems.map((item) => (
                 <button
-                  key={`${result.type}-${result.id || result.name}`}
+                  key={item.id}
                   onClick={() => {
-                    if (result.type === 'app') {
-                      openWindow(result.id);
-                    }
-                    toggleSpotlight();
+                    item.action();
+                    onClose();
                   }}
-                  className={`w-full px-4 py-3 flex items-center space-x-3 transition-colors ${
-                    index === selectedIndex
-                      ? 'bg-blue-500 text-white'
-                      : 'hover:bg-gray-200 dark:hover:bg-gray-700'
-                  }`}
+                  className={`w-full flex items-center gap-3 px-4 py-2 transition-colors
+                    ${isDarkMode ? 'hover:bg-gray-700' : 'hover:bg-blue-50'}`}
                 >
-                  <span className="text-2xl">{result.icon || result.icon}</span>
+                  <span className="text-2xl">{item.icon}</span>
                   <div className="text-left">
-                    <div className="font-medium">{result.name || result.title}</div>
-                    <div className={`text-xs ${
-                      index === selectedIndex ? 'text-blue-100' : 'text-gray-500'
-                    }`}>
-                      {result.type === 'app' ? 'Application' : result.path}
+                    <div className={`font-medium ${isDarkMode ? 'text-white' : 'text-gray-900'}`}>
+                      {item.label}
+                    </div>
+                    <div className={`text-xs ${isDarkMode ? 'text-gray-400' : 'text-gray-500'}`}>
+                      {item.type}
                     </div>
                   </div>
                 </button>
-              ))}
-            </div>
-          )}
+              ))
+            ) : (
+              <div className={`px-4 py-8 text-center ${isDarkMode ? 'text-gray-400' : 'text-gray-500'}`}>
+                No results found for "{query}"
+              </div>
+            )}
+          </div>
+        )}
 
-          {/* No results */}
-          {spotlightQuery && results.length === 0 && (
-            <div className="px-4 py-8 text-center text-gray-500">
-              No results found for "{spotlightQuery}"
-            </div>
-          )}
+        {!query && (
+          <div className={`px-4 py-8 text-center ${isDarkMode ? 'text-gray-400' : 'text-gray-500'}`}>
+            <p className="text-sm">Type to search for apps and files</p>
+            <p className="text-xs mt-2 opacity-70">Press ⌘+Space to close</p>
+          </div>
+        )}
 
-          {/* Empty state */}
-          {!spotlightQuery && (
-            <div className="px-4 py-8 text-center text-gray-500">
-              <div className="text-4xl mb-2">🔍</div>
-              <div>Search for apps, files, and more</div>
-              <div className="text-xs mt-2">Press ⌘+Space to open Spotlight</div>
-            </div>
-          )}
-
-          {/* Quick actions */}
-          <div className="border-t border-gray-300 dark:border-gray-600 px-4 py-2">
-            <div className="flex items-center justify-between text-xs text-gray-500">
-              <span>Navigate with ↑↓</span>
-              <span>Press Enter to open</span>
-              <span>Esc to close</span>
-            </div>
+        {/* Quick Tips */}
+        <div className={`px-4 py-3 border-t ${isDarkMode ? 'border-gray-700 bg-gray-900/50' : 'border-gray-200 bg-gray-50'}`}>
+          <div className="flex items-center gap-4 text-xs opacity-70">
+            <span>⌘+Space to toggle</span>
+            <span>↑↓ to navigate</span>
+            <span>⏎ to open</span>
           </div>
         </div>
       </div>
     </div>
   );
-}
+};
+
+export default Spotlight;

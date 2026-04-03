@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 
 const OSContext = createContext();
 
@@ -10,298 +10,250 @@ export const useOS = () => {
   return context;
 };
 
-// Initial file system structure
-const initialFileSystem = {
-  name: 'root',
-  type: 'folder',
-  children: [
-    {
-      name: 'Documents',
-      type: 'folder',
-      children: [
-        { name: 'readme.txt', type: 'file', content: 'Welcome to macOS Simulator!\n\nThis is a virtual file system.\nFeel free to explore and create files.' },
-        { name: 'notes.txt', type: 'file', content: 'My notes:\n- Learn React\n- Build cool projects\n- Have fun coding' },
-      ],
-    },
-    {
-      name: 'Downloads',
-      type: 'folder',
-      children: [],
-    },
-    {
-      name: 'Pictures',
-      type: 'folder',
-      children: [
-        { name: 'vacation.jpg', type: 'file', content: '[Image placeholder]' },
-      ],
-    },
-    {
-      name: 'Music',
-      type: 'folder',
-      children: [],
-    },
-    {
-      name: 'Desktop',
-      type: 'folder',
-      children: [
-        { name: 'project_idea.txt', type: 'file', content: 'Build an AI-powered assistant!' },
-      ],
-    },
-  ],
-};
-
-// Available apps configuration
-const availableApps = [
-  { id: 'finder', name: 'Finder', icon: '📁', component: 'Finder', defaultSize: { width: 800, height: 600 } },
-  { id: 'terminal', name: 'Terminal', icon: '💻', component: 'Terminal', defaultSize: { width: 700, height: 500 } },
-  { id: 'textedit', name: 'TextEdit', icon: '📝', component: 'TextEdit', defaultSize: { width: 600, height: 400 } },
-  { id: 'settings', name: 'Settings', icon: '⚙️', component: 'Settings', defaultSize: { width: 700, height: 550 } },
-  { id: 'browser', name: 'Browser', icon: '🌐', component: 'Browser', defaultSize: { width: 900, height: 650 } },
-  { id: 'assistant', name: 'AI Assistant', icon: '🤖', component: 'AIAssistant', defaultSize: { width: 500, height: 600 } },
-];
-
-export function OSProvider({ children }) {
+export const OSProvider = ({ children }) => {
   // Theme state
-  const [darkMode, setDarkMode] = useState(() => {
-    const saved = localStorage.getItem('darkMode');
-    return saved ? JSON.parse(saved) : true;
+  const [isDarkMode, setIsDarkMode] = useState(() => {
+    const saved = localStorage.getItem('macos-dark-mode');
+    return saved ? JSON.parse(saved) : false;
   });
 
   // Windows state
   const [windows, setWindows] = useState([]);
   const [activeWindowId, setActiveWindowId] = useState(null);
-  const [minimizedWindows, setMinimizedWindows] = useState([]);
-  const [zIndexCounter, setZIndexCounter] = useState(100);
-
-  // File system state
-  const [fileSystem, setFileSystem] = useState(() => {
-    const saved = localStorage.getItem('fileSystem');
-    return saved ? JSON.parse(saved) : initialFileSystem;
-  });
-
-  // System state
-  const [currentTime, setCurrentTime] = useState(new Date());
-  const [batteryLevel, setBatteryLevel] = useState(85);
-  const [wifiConnected, setWifiConnected] = useState(true);
-  const [volume, setVolume] = useState(75);
-  const [brightness, setBrightness] = useState(100);
+  const [focusedWindowId, setFocusedWindowId] = useState(null);
+  const [nextZIndex, setNextZIndex] = useState(10);
 
   // Spotlight state
-  const [spotlightOpen, setSpotlightOpen] = useState(false);
-  const [spotlightQuery, setSpotlightQuery] = useState('');
+  const [showSpotlight, setShowSpotlight] = useState(false);
+
+  // Desktop icons
+  const desktopIcons = [
+    { id: 'my-computer', label: 'My Computer', icon: '🖥️', app: 'finder' },
+    { id: 'documents', label: 'Documents', icon: '📁', app: 'finder' },
+    { id: 'downloads', label: 'Downloads', icon: '📥', app: 'finder' },
+    { id: 'trash', label: 'Trash', icon: '🗑️', app: null },
+  ];
+
+  // App definitions
+  const apps = {
+    finder: { title: 'Finder', defaultWidth: 800, defaultHeight: 500 },
+    textedit: { title: 'TextEdit', defaultWidth: 600, defaultHeight: 400 },
+    terminal: { title: 'Terminal', defaultWidth: 700, defaultHeight: 450 },
+    settings: { title: 'Settings', defaultWidth: 700, defaultHeight: 500 },
+    browser: { title: 'Browser', defaultWidth: 900, defaultHeight: 600 },
+    'ai-assistant': { title: 'AI Assistant', defaultWidth: 500, defaultHeight: 600 },
+  };
 
   // Persist dark mode
   useEffect(() => {
-    localStorage.setItem('darkMode', JSON.stringify(darkMode));
-    if (darkMode) {
+    localStorage.setItem('macos-dark-mode', JSON.stringify(isDarkMode));
+    if (isDarkMode) {
       document.documentElement.classList.add('dark');
     } else {
       document.documentElement.classList.remove('dark');
     }
-  }, [darkMode]);
+  }, [isDarkMode]);
 
-  // Persist file system
+  // Keyboard shortcuts
   useEffect(() => {
-    localStorage.setItem('fileSystem', JSON.stringify(fileSystem));
-  }, [fileSystem]);
+    const handleKeyDown = (e) => {
+      // Cmd+Space for Spotlight
+      if ((e.metaKey || e.ctrlKey) && e.code === 'Space') {
+        e.preventDefault();
+        setShowSpotlight(prev => !prev);
+      }
+      
+      // Cmd+W to close active window
+      if ((e.metaKey || e.ctrlKey) && e.code === 'KeyW') {
+        e.preventDefault();
+        if (activeWindowId) {
+          closeWindow(activeWindowId);
+        }
+      }
 
-  // Update time
-  useEffect(() => {
-    const timer = setInterval(() => setCurrentTime(new Date()), 1000);
-    return () => clearInterval(timer);
+      // Cmd+M to minimize
+      if ((e.metaKey || e.ctrlKey) && e.code === 'KeyM') {
+        e.preventDefault();
+        if (activeWindowId) {
+          minimizeWindow(activeWindowId);
+        }
+      }
+
+      // Escape to close spotlight
+      if (e.key === 'Escape' && showSpotlight) {
+        setShowSpotlight(false);
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [activeWindowId, showSpotlight]);
+
+  const toggleDarkMode = useCallback(() => {
+    setIsDarkMode(prev => !prev);
   }, []);
 
-  // Simulate battery drain
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setBatteryLevel(prev => Math.max(0, prev - 1));
-    }, 60000); // Lose 1% per minute
-    return () => clearInterval(timer);
-  }, []);
-
-  // Open window
-  const openWindow = useCallback((appId) => {
-    const app = availableApps.find(a => a.id === appId);
+  const launchApp = useCallback((appId) => {
+    const app = apps[appId];
     if (!app) return;
 
-    const existingWindow = windows.find(w => w.appId === appId && !w.isClosed);
-    
+    // Check if app is already open
+    const existingWindow = windows.find(w => w.appId === appId);
     if (existingWindow) {
-      // Restore if minimized
-      if (minimizedWindows.includes(existingWindow.id)) {
-        setMinimizedWindows(prev => prev.filter(id => id !== existingWindow.id));
+      if (existingWindow.isMinimized) {
+        // Restore minimized window
+        setWindows(prev => prev.map(w => 
+          w.id === existingWindow.id 
+            ? { ...w, isMinimized: false, zIndex: nextZIndex }
+            : w
+        ));
+        setActiveWindowId(existingWindow.id);
+        setFocusedWindowId(existingWindow.id);
+        setNextZIndex(prev => prev + 1);
+      } else {
+        // Focus existing window
+        setActiveWindowId(existingWindow.id);
+        setFocusedWindowId(existingWindow.id);
+        setWindows(prev => prev.map(w => 
+          w.id === existingWindow.id 
+            ? { ...w, zIndex: nextZIndex }
+            : w
+        ));
+        setNextZIndex(prev => prev + 1);
       }
-      // Bring to front
-      bringToFront(existingWindow.id);
-      setActiveWindowId(existingWindow.id);
       return;
     }
 
+    // Create new window with random offset
+    const offset = windows.length * 30;
     const newWindow = {
-      id: Date.now(),
-      appId: app.id,
-      title: app.name,
-      icon: app.icon,
-      position: { x: 100 + (windows.length * 30), y: 50 + (windows.length * 30) },
-      size: { ...app.defaultSize },
-      zIndex: zIndexCounter + 1,
+      id: Date.now().toString(),
+      appId,
+      title: app.title,
+      x: 100 + offset,
+      y: 50 + offset,
+      width: app.defaultWidth,
+      height: app.defaultHeight,
+      zIndex: nextZIndex,
       isMinimized: false,
       isMaximized: false,
-      isClosed: false,
+      prevState: null,
     };
 
     setWindows(prev => [...prev, newWindow]);
-    setZIndexCounter(prev => prev + 1);
     setActiveWindowId(newWindow.id);
-  }, [windows, minimizedWindows, zIndexCounter]);
+    setFocusedWindowId(newWindow.id);
+    setNextZIndex(prev => prev + 1);
+  }, [windows, nextZIndex]);
 
-  // Close window
   const closeWindow = useCallback((windowId) => {
-    setWindows(prev => prev.map(w => 
-      w.id === windowId ? { ...w, isClosed: true } : w
-    ));
-  }, []);
+    setWindows(prev => prev.filter(w => w.id !== windowId));
+    if (activeWindowId === windowId) {
+      const remaining = windows.filter(w => w.id !== windowId);
+      setActiveWindowId(remaining.length > 0 ? remaining[remaining.length - 1].id : null);
+      setFocusedWindowId(remaining.length > 0 ? remaining[remaining.length - 1].id : null);
+    }
+  }, [activeWindowId, windows]);
 
-  // Minimize window
   const minimizeWindow = useCallback((windowId) => {
-    setMinimizedWindows(prev => [...prev, windowId]);
-    setActiveWindowId(null);
-  }, []);
-
-  // Maximize/Restore window
-  const toggleMaximize = useCallback((windowId) => {
     setWindows(prev => prev.map(w => 
-      w.id === windowId ? { ...w, isMaximized: !w.isMaximized } : w
+      w.id === windowId 
+        ? { ...w, isMinimized: !w.isMinimized }
+        : w
     ));
+    
+    if (activeWindowId === windowId) {
+      const remaining = windows.filter(w => w.id !== windowId && !w.isMinimized);
+      setActiveWindowId(remaining.length > 0 ? remaining[remaining.length - 1].id : null);
+      setFocusedWindowId(remaining.length > 0 ? remaining[remaining.length - 1].id : null);
+    }
+  }, [activeWindowId, windows]);
+
+  const maximizeWindow = useCallback((windowId) => {
+    setWindows(prev => prev.map(w => {
+      if (w.id !== windowId) return w;
+      
+      if (w.isMaximized) {
+        // Restore previous state
+        return {
+          ...w,
+          x: w.prevState.x,
+          y: w.prevState.y,
+          width: w.prevState.width,
+          height: w.prevState.height,
+          isMaximized: false,
+          prevState: null,
+        };
+      } else {
+        // Maximize
+        const prevState = { x: w.x, y: w.y, width: w.width, height: w.height };
+        return {
+          ...w,
+          x: 0,
+          y: 28, // Below menu bar
+          width: window.innerWidth,
+          height: window.innerHeight - 28 - 80, // Account for menu bar and dock
+          isMaximized: true,
+          prevState,
+        };
+      }
+    }));
   }, []);
 
-  // Bring window to front
-  const bringToFront = useCallback((windowId) => {
-    setZIndexCounter(prev => prev + 1);
+  const focusWindow = useCallback((windowId) => {
+    setActiveWindowId(windowId);
+    setFocusedWindowId(windowId);
     setWindows(prev => prev.map(w => 
-      w.id === windowId ? { ...w, zIndex: zIndexCounter + 1 } : w
+      w.id === windowId 
+        ? { ...w, zIndex: nextZIndex }
+        : w
+    ));
+    setNextZIndex(prev => prev + 1);
+  }, [nextZIndex]);
+
+  const activateWindow = useCallback((windowId) => {
+    setWindows(prev => prev.map(w => 
+      w.id === windowId 
+        ? { ...w, isMinimized: false, zIndex: nextZIndex }
+        : w
     ));
     setActiveWindowId(windowId);
-  }, [zIndexCounter]);
+    setFocusedWindowId(windowId);
+    setNextZIndex(prev => prev + 1);
+  }, [nextZIndex]);
 
-  // Update window position
-  const updateWindowPosition = useCallback((windowId, position) => {
+  const updateWindowPosition = useCallback((windowId, x, y) => {
     setWindows(prev => prev.map(w => 
-      w.id === windowId ? { ...w, position } : w
+      w.id === windowId ? { ...w, x, y } : w
     ));
   }, []);
 
-  // Update window size
-  const updateWindowSize = useCallback((windowId, size) => {
+  const updateWindowSize = useCallback((windowId, width, height) => {
     setWindows(prev => prev.map(w => 
-      w.id === windowId ? { ...w, size } : w
+      w.id === windowId ? { ...w, width, height } : w
     ));
   }, []);
 
-  // Toggle spotlight
   const toggleSpotlight = useCallback(() => {
-    setSpotlightOpen(prev => !prev);
-    setSpotlightQuery('');
+    setShowSpotlight(prev => !prev);
   }, []);
-
-  // File system operations
-  const navigateToFolder = useCallback((path) => {
-    // Navigate through the file system
-    const parts = path.split('/').filter(Boolean);
-    let current = fileSystem;
-    
-    for (const part of parts) {
-      if (current.children) {
-        current = current.children.find(c => c.name === part);
-      }
-      if (!current) return null;
-    }
-    return current;
-  }, [fileSystem]);
-
-  const createFile = useCallback((parentPath, fileName, content = '') => {
-    const parent = navigateToFolder(parentPath);
-    if (!parent || parent.type !== 'folder') return false;
-
-    const newFile = { name: fileName, type: 'file', content };
-    setFileSystem(prev => {
-      const newFs = JSON.parse(JSON.stringify(prev));
-      const newParent = findAndReturn(newFs, parentPath.split('/').filter(Boolean));
-      if (newParent) {
-        newParent.children.push(newFile);
-      }
-      return newFs;
-    });
-    return true;
-  }, [navigateToFolder]);
-
-  const deleteItem = useCallback((path) => {
-    setFileSystem(prev => {
-      const newFs = JSON.parse(JSON.stringify(prev));
-      const parts = path.split('/').filter(Boolean);
-      const fileName = parts.pop();
-      const parent = findAndReturn(newFs, parts);
-      if (parent && parent.children) {
-        parent.children = parent.children.filter(c => c.name !== fileName);
-      }
-      return newFs;
-    });
-  }, []);
-
-  // Helper function to find item in file system
-  const findAndReturn = (fs, parts) => {
-    let current = fs;
-    for (const part of parts) {
-      if (current.children) {
-        current = current.children.find(c => c.name === part);
-      }
-      if (!current) return null;
-    }
-    return current;
-  };
 
   const value = {
-    // Theme
-    darkMode,
-    setDarkMode,
-    toggleDarkMode: () => setDarkMode(prev => !prev),
-    
-    // Windows
+    isDarkMode,
+    toggleDarkMode,
     windows,
     activeWindowId,
-    minimizedWindows,
-    openWindow,
+    focusedWindowId,
+    showSpotlight,
+    desktopIcons,
+    launchApp,
     closeWindow,
     minimizeWindow,
-    toggleMaximize,
-    bringToFront,
+    maximizeWindow,
+    focusWindow,
+    activateWindow,
     updateWindowPosition,
     updateWindowSize,
-    
-    // Apps
-    availableApps,
-    
-    // File system
-    fileSystem,
-    setFileSystem,
-    navigateToFolder,
-    createFile,
-    deleteItem,
-    
-    // System
-    currentTime,
-    batteryLevel,
-    wifiConnected,
-    volume,
-    setVolume,
-    brightness,
-    setBrightness,
-    setWifiConnected,
-    
-    // Spotlight
-    spotlightOpen,
-    spotlightQuery,
-    setSpotlightQuery,
     toggleSpotlight,
   };
 
@@ -310,4 +262,4 @@ export function OSProvider({ children }) {
       {children}
     </OSContext.Provider>
   );
-}
+};
